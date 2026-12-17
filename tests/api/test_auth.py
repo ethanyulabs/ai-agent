@@ -1,9 +1,12 @@
 def test_r1_s1_missing_token(gateway):
-    client = gateway().client
+    g = gateway()
+    client = g.client
     client.headers.clear()
-    response = client.post("/v1/runs", json={})
+    response = client.post("/v1/runs", json={"model": "m-primary", "input": "你好"})
     assert response.status_code == 401
     assert response.json()["code"] == "unauthorized"
+    assert response.json()["message"]
+    assert not g.fake.calls
     assert client.get("/openapi.json").status_code == 200
 
 

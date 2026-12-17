@@ -9,11 +9,11 @@ from agent_gateway.api.schemas import ErrorBody, RunRecord, RunStatus, TemplateV
 from agent_gateway.config import mysql_parameters
 
 RUN_FIELDS = """
-    run_id, trace_id, agent, status, output, error_code, error_message,
+    run_id, trace_id, model, status, output, error_code, error_message,
     template_name, template_version, created_at, finished_at
 """
 TRACE_FIELDS = """
-    trace_id, run_id, agent, model, fallback_used, attempts, rounds,
+    trace_id, run_id, model, fallback_used, attempts, rounds,
     input_tokens, output_tokens, cost_usd, latency_ms, status
 """
 FINISH_RUN = """
@@ -22,7 +22,7 @@ FINISH_RUN = """
 """
 INSERT_TRACE = f"""
     INSERT INTO `trace` ({TRACE_FIELDS}, created_at)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 
@@ -150,7 +150,7 @@ class MySQLStore:
             (
                 run.run_id,
                 run.trace_id,
-                run.agent,
+                run.model,
                 run.status,
                 run.output,
                 run.error.code if run.error else None,

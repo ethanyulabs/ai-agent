@@ -68,7 +68,6 @@ async def test_r15_s3_upstream_error_mapping(status, retryable):
 
 
 def test_r15_s4_missing_key_uses_fallback(gateway):
-    from agent_gateway.config.models import AgentConfig
     from agent_gateway.providers.base import ModelResult
 
     g = gateway([ModelResult(text="backup")])
@@ -77,8 +76,8 @@ def test_r15_s4_missing_key_uses_fallback(gateway):
     r = g.run()
     assert r.status_code == 200 and r.json()["output"] == "backup"
     assert g.client.get(f"/v1/traces/{r.headers['X-Trace-Id']}").json()["attempts"] == 1
-    g.deps.registry.agents["solo"] = AgentConfig(model="m-primary")
-    r = g.run(agent="solo")
+    g.deps.registry.models["m-solo"].provider = "anthropic"
+    r = g.run(model="m-solo")
     assert r.status_code == 502 and r.json()["code"] == "provider_not_configured"
     assert g.client.get(f"/v1/traces/{r.headers['X-Trace-Id']}").json()["attempts"] == 0
 
@@ -127,7 +126,6 @@ def test_anthropic_replays_thinking_and_groups_tool_results(gateway):
     provider = AnthropicProvider("test-anthropic-key", http_client=http)
     g.deps.providers["anthropic"] = provider
     g.deps.registry.models["m-primary"].provider = "anthropic"
-    g.deps.registry.agents["assistant"].tools = ["get_weather"]
     with g.client:
         r = g.run()
         g.client.portal.call(http.aclose)

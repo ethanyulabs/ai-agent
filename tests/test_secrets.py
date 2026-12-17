@@ -77,12 +77,12 @@ from fastapi.testclient import TestClient
 from agent_gateway.main import app
 with TestClient(app) as client:
     response = client.post('/v1/runs', headers={'Authorization': 'Bearer tok-a'},
-                           json={'agent': 'assistant', 'input': 'test'})
+                           json={'model': 'opus', 'input': 'test'})
     assert response.status_code == 502
 """
     env = {
         key: value for key, value in os.environ.items()
-        if key not in {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AGENTS_CONFIG", "ANTHROPIC_LOG", "OPENAI_LOG"}
+        if key not in {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MODELS_CONFIG", "ANTHROPIC_LOG", "OPENAI_LOG"}
     }
     result = subprocess.run(
         [sys.executable, "-c", script], capture_output=True, text=True, check=True,
@@ -90,7 +90,7 @@ with TestClient(app) as client:
     )
     lines = [line for line in result.stderr.splitlines() if "run_id=run_" in line]
     assert len(lines) == 1
-    assert "trace_id=trace_" in lines[0] and "status=failed" in lines[0] and "latency_ms=" in lines[0]
+    assert all(field in lines[0] for field in ("trace_id=trace_", "model=opus", "status=failed", "latency_ms="))
 
 
 def test_r15_s3_sdk_debug_logs_do_not_expose_echoed_credentials(monkeypatch, caplog):
@@ -109,7 +109,7 @@ def test_r15_s3_sdk_debug_logs_do_not_expose_echoed_credentials(monkeypatch, cap
 
     monkeypatch.setenv("GATEWAY_TOKENS", "tok-a")
     monkeypatch.setenv("DATABASE_URL", "memory://")
-    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "AGENTS_CONFIG"):
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MODELS_CONFIG"):
         monkeypatch.delenv(name, raising=False)
 
     from agent_gateway.main import production_app

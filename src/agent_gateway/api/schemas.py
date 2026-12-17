@@ -33,7 +33,7 @@ class TemplateRef(BaseModel):
     variables: dict[str, str] = {}
 
 class RunRequest(BaseModel):
-    agent: str = Field(min_length=1)
+    model: str = Field(min_length=1)
     input: str = Field(min_length=1)                 # 用户消息
     prompt: str | None = None                        # 系统提示；与 template 互斥
     template: TemplateRef | None = None
@@ -66,7 +66,7 @@ class RunResponse(BaseModel):                        # POST /v1/runs 非流式�
 class RunRecord(BaseModel):                          # GET /v1/runs/{run_id}
     run_id: str
     trace_id: str
-    agent: str
+    model: str
     status: RunStatus
     output: str | None                               # 未成功时为 null
     error: ErrorBody | None                          # 未失败时为 null
@@ -78,7 +78,6 @@ class RunRecord(BaseModel):                          # GET /v1/runs/{run_id}
 class Trace(BaseModel):                              # GET /v1/traces/{trace_id}
     trace_id: str
     run_id: str
-    agent: str
     model: str                                       # 最近一次实际调用的注册模型名
     fallback_used: bool
     attempts: int                                    # 上游调用总次数，含失败的

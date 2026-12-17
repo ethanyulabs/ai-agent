@@ -1,22 +1,41 @@
-from pathlib import Path
-
 import pytest
 
 from agent_gateway.core.registry import ConfigError, load_registry
 
 
-@pytest.mark.parametrize("invalid", [
-    'model = "missing"',
-    'model = "gpt-6.2-sol"\nfallback_model = "missing"',
-    'model = "gpt-6.2-sol"\nfallback_model = "gpt-6.2-sol"',
-    'model = "gpt-6.2-sol"\ntools = ["missing"]',
-])
-def test_r3_s5_registry_reference_validation(tmp_path, invalid):
-    source = Path("config/agents.toml").read_text()
-    assert load_registry("config/agents.toml").agents["gpt"].model == "gpt-6.2-sol"
+def test_registry_rejects_legacy_section(tmp_path):
     bad = tmp_path / "bad.toml"
-    bad.write_text(f"{source}\n[agents.bad_agent]\n{invalid}\n")
-    with pytest.raises(ConfigError, match="bad_agent") as error:
+    bad.write_text("""
+[models.m-primary]
+provider = "fake"
+upstream_model = "primary"
+input_usd_per_mtok = "4"
+output_usd_per_mtok = "20"
+
+[agents.assistant]
+model = "m-primary"
+""")
+    with pytest.raises(ConfigError, match="agents"):
         load_registry(bad)
-    if invalid == 'model = "missing"':
-        assert "missing" in str(error.value)
+
+
+@pytest.mark.parametrize("fallback_model", ["ghost", "m-primary"], ids=["unregistered", "self-reference"])
+def test_registry_rejects_invalid_fallback(tmp_path, fallback_model):
+    manifest = tmp_path / "models.toml"
+    manifest.write_text(f"""
+[models.m-primary]
+provider = "fake"
+upstream_model = "primary"
+input_usd_per_mtok = "4"
+output_usd_per_mtok = "20"
+fallback_model = "{fallback_model}"
+""")
+    with pytest.raises(ConfigError, match=r"m-primary.*fallback_model"):
+        load_registry(manifest)
+
+
+def test_default_model_fallbacks():
+    registry = load_registry("config/models.toml")
+    assert {name: model.fallback_model for name, model in registry.models.items()} == {
+        "opus": "sonnet", "sonnet": None, "sol": "luna", "luna": None,
+    }

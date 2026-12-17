@@ -28,7 +28,7 @@ def test_r9_s1_stream_success(gateway):
     assert [f["event"] for f in frames] == [
         "run.start", "model.start", "model.delta", "model.delta", "model.end", "run.complete",
     ]
-    assert frames[0]["data"] == {"agent": "assistant", "model": "m-primary", "trace_id": r.headers["X-Trace-Id"]}
+    assert frames[0]["data"] == {"model": "m-primary", "trace_id": r.headers["X-Trace-Id"]}
     assert "".join(f["data"]["text"] for f in frames[2:4]) == "你好"
     attempt = {"model": "m-primary", "round": 1, "attempt": 1}
     assert frames[1]["data"] == attempt
@@ -57,7 +57,7 @@ def test_r9_s2_partial_output_prevents_retry(gateway):
 def test_r9_s3_preflight_errors_are_json(gateway):
     g = gateway()
     for body, status, code in (
-        ({"agent": "ghost"}, 404, "agent_not_found"),
+        ({"model": "ghost"}, 404, "model_not_found"),
         ({"input": ""}, 422, "invalid_request"),
         ({"template": {"name": "missing"}}, 404, "template_not_found"),
     ):
@@ -65,7 +65,7 @@ def test_r9_s3_preflight_errors_are_json(gateway):
         assert r.status_code == status and r.json()["code"] == code
         assert "X-Run-Id" not in r.headers
     assert not g.fake.calls and not g.deps.store.runs
-    g.deps.registry.agents["assistant"].rate_limit.requests = 1
+    g.deps.registry.models["m-primary"].rate_limit.requests = 1
     g.fake.script = iter([[TextDelta(text="ok"), ModelResult(text="ok")]])
     assert events(g.run(stream=True))[-1]["event"] == "run.complete"
     assert g.run(stream=True).status_code == 429
@@ -74,7 +74,6 @@ def test_r9_s3_preflight_errors_are_json(gateway):
 def test_r9_s4_tool_events(gateway):
     request = ModelResult(text="", tool_calls=[ToolCall(id="call", name="get_weather", arguments={"city": "北京"})])
     g = gateway([request, [TextDelta(text="晴"), ModelResult(text="晴")]])
-    g.deps.registry.agents["assistant"].tools = ["get_weather"]
     frames = events(g.run(stream=True))
     assert [f["event"] for f in frames] == [
         "run.start", "model.start", "model.end", "tool.start", "tool.end",
@@ -127,7 +126,7 @@ async def test_r17_s6_provider_stream_is_closed_before_disconnect_returns(gatewa
     d.providers["fake"] = Provider()
     service = RunService(d.registry, d.providers, d.store, d.clock, d.sleep, d.new_id)
     run_id, trace_id, events = await service.stream_run(
-        "caller", RunRequest(agent="assistant", input="hello", stream=True),
+        "caller", RunRequest(model="m-primary", input="hello", stream=True),
     )
     assert (await anext(events)).event == "run.start"
     assert (await anext(events)).event == "model.start"
@@ -151,7 +150,7 @@ async def test_r12_s3_failed_send_before_first_frame_records_trace(gateway):
     d = g.deps
     service = RunService(d.registry, d.providers, d.store, d.clock, d.sleep, d.new_id)
     run_id, trace_id, events = await service.stream_run(
-        "caller", RunRequest(agent="assistant", input="hello", stream=True),
+        "caller", RunRequest(model="m-primary", input="hello", stream=True),
     )
     response = EventStreamResponse(run_id, trace_id, events)
 
@@ -181,7 +180,7 @@ async def test_r17_s5_cancel_stream_between_chunks(gateway):
     d = g.deps
     service = RunService(d.registry, d.providers, d.store, d.clock, d.sleep, d.new_id)
     run_id, trace_id, stream = await service.stream_run(
-        "caller", RunRequest(agent="assistant", input="hello", stream=True),
+        "caller", RunRequest(model="m-primary", input="hello", stream=True),
     )
     async with aclosing(stream):
         first = [await anext(stream) for _ in range(3)]
@@ -217,7 +216,7 @@ async def test_r17_s5_cancel_active_stream_http(gateway):
 
         async def read():
             async with client.stream("POST", "/v1/runs", json={
-                "agent": "assistant", "input": "hello", "stream": True,
+                "model": "m-primary", "input": "hello", "stream": True,
             }) as response:
                 await response.aread()
                 output["events"] = events(response)

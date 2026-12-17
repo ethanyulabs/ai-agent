@@ -20,7 +20,7 @@ def tool_response():
 
 def source_run(run_id="run_stale", status="running"):
     return RunRecord(
-        run_id=run_id, trace_id="trace_stale", agent="assistant", status=status, output=None, error=None,
+        run_id=run_id, trace_id="trace_stale", model="m-primary", status=status, output=None, error=None,
         template_name=None, template_version=None, created_at="2026-01-01T00:00:00+00:00", finished_at=None,
     )
 
@@ -30,14 +30,13 @@ def source_run(run_id="run_stale", status="running"):
 async def test_r17_s1_cancels_active_provider_and_preserves_completed_usage(gateway, completed_round):
     blocked = BlockedCall(ModelResult(text="must not be saved"))
     g = gateway([tool_response(), blocked] if completed_round else [blocked])
-    g.deps.registry.agents["assistant"].tools = ["get_weather"]
     transport = httpx.ASGITransport(app=create_app(g.deps))
     headers = {"Authorization": "Bearer tok-a"}
     async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=headers) as client:
         result = {}
 
         async def run():
-            result["response"] = await client.post("/v1/runs", json={"agent": "assistant", "input": "hello"})
+            result["response"] = await client.post("/v1/runs", json={"model": "m-primary", "input": "hello"})
 
         with fail_after(3):
             async with create_task_group() as tasks:
@@ -110,10 +109,9 @@ async def test_r17_s7_stale_running_run_can_be_cancelled_without_trace(gateway):
 async def test_r17_s8_cancel_before_next_round(gateway):
     g = gateway([tool_response(), ModelResult(text="must not run")])
     d = g.deps
-    d.registry.agents["assistant"].tools = ["get_weather"]
     service = RunService(d.registry, d.providers, d.store, d.clock, d.sleep, d.new_id)
     run_id, trace_id, stream = await service.stream_run(
-        "caller", RunRequest(agent="assistant", input="hello", stream=True),
+        "caller", RunRequest(model="m-primary", input="hello", stream=True),
     )
     async with aclosing(stream):
         while (await anext(stream)).event != "tool.end":

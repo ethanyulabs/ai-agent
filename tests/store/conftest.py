@@ -30,11 +30,11 @@ async def prepare_mysql():
             await cursor.execute("GRANT ALL ON agent_gateway_test.* TO %s@'%%'", (config["user"],))
             await cursor.execute("USE agent_gateway_test")
             migration = (Path(__file__).parents[2] / "migrations" / "001_init.sql").read_text()
+            for table in ("prompt_template", "run", "trace"):
+                await cursor.execute(f"DROP TABLE IF EXISTS `{table}`")
             for statement in migration.split(";"):
                 if statement.strip():
                     await cursor.execute(statement)
-            for table in ("prompt_template", "run", "trace"):
-                await cursor.execute(f"TRUNCATE TABLE `{table}`")
     finally:
         connection.close()
     return dsn

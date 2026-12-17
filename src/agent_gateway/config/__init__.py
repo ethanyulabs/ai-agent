@@ -12,7 +12,7 @@ class Settings:
 class RuntimeSettings:
     gateway: Settings
     database_url: str = field(repr=False)
-    agents_config: str
+    models_config: str
     anthropic_key: str | None = field(repr=False)
     openai_key: str | None = field(repr=False)
 
@@ -27,7 +27,7 @@ def load_settings() -> RuntimeSettings:
     return RuntimeSettings(
         gateway=Settings(tokens),
         database_url=database_url,
-        agents_config=os.environ.get("AGENTS_CONFIG") or "config/agents.toml",
+        models_config=os.environ.get("MODELS_CONFIG") or "config/models.toml",
         anthropic_key=os.environ.get("ANTHROPIC_API_KEY"),
         openai_key=os.environ.get("OPENAI_API_KEY"),
     )

@@ -42,7 +42,7 @@ async def test_run_and_trace_store_contract(store):
     run = RunRecord(
         run_id="run_a",
         trace_id="trace_a",
-        agent="assistant",
+        model="m-primary",
         status="running",
         output=None,
         error=None,
@@ -63,9 +63,8 @@ async def test_run_and_trace_store_contract(store):
     trace = Trace(
         trace_id="trace_a",
         run_id="run_a",
-        agent="assistant",
-        status="failed",
         model="m-primary",
+        status="failed",
         fallback_used=False,
         attempts=1,
         rounds=0,
@@ -115,7 +114,7 @@ async def test_cancelling_is_atomic_and_terminal_records_stay_immutable(store):
     from asyncio import gather
 
     run = RunRecord(
-        run_id="run_cancel", trace_id="trace_cancel", agent="assistant", status="running", output=None, error=None,
+        run_id="run_cancel", trace_id="trace_cancel", model="m-primary", status="running", output=None, error=None,
         template_name=None, template_version=None, created_at=NOW.isoformat(), finished_at=None,
     )
     assert await store.mark_run_cancelling("missing") is None

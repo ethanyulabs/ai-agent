@@ -10,10 +10,10 @@ from anyio import CancelScope
 
 from agent_gateway.api.schemas import ErrorBody, RunRecord, RunRequest, RunResponse, RunStatus, StreamEvent
 from agent_gateway.config.models import GatewayConfig
-from agent_gateway.core.agent_loop import AgentLoop, LoopEvent, RunCancelled
 from agent_gateway.core.errors import GatewayError
 from agent_gateway.core.output_format import validate_output
 from agent_gateway.core.templates import render_template
+from agent_gateway.core.tool_loop import LoopEvent, RunCancelled, ToolLoop
 from agent_gateway.core.tracing import TraceRecorder
 from agent_gateway.providers.base import Provider
 from agent_gateway.store.base import AtomicRunStore, Store
@@ -42,29 +42,25 @@ class RunService:
         self, registry: GatewayConfig, providers: dict[str, Provider], store: Store, clock: Clock,
         sleep: Callable[[float], Awaitable[None]], new_id: Callable[[str], str],
     ):
-        self.registry = registry
         self.store = store
         self.clock = clock
         self.new_id = new_id
-        self.loop = AgentLoop(registry, providers, sleep)
+        self.loop = ToolLoop(registry, providers, sleep)
         self.active: dict[str, RunContext] = {}
 
     async def _prepare(self, request: RunRequest) -> RunContext:
         start = self.clock.monotonic()
-        agent = self.registry.agents.get(request.agent)
-        if agent is None:
-            raise GatewayError(404, "agent_not_found", "agent not found")
         template = None
         if request.template is not None:
             template, prompt = await render_template(self.store, request.template)
             request = request.model_copy(update={"prompt": prompt, "template": None})
         run = RunRecord(
-            run_id=self.new_id("run"), trace_id=self.new_id("trace"), agent=request.agent,
+            run_id=self.new_id("run"), trace_id=self.new_id("trace"), model=request.model,
             status="running", output=None, error=None,
             template_name=template.name if template else None, template_version=template.version if template else None,
             created_at=self.clock.now().isoformat(), finished_at=None,
         )
-        context = RunContext(run, request, TraceRecorder(agent.model), start)
+        context = RunContext(run, request, TraceRecorder(request.model), start)
         self.active[run.run_id] = context
         try:
             await self.store.insert_run(run)
@@ -118,7 +114,7 @@ class RunService:
         run = context.run
         started = StreamEvent(
             run_id=run.run_id, seq_id=1, event="run.start",
-            data={"agent": run.agent, "model": context.recorder.model, "trace_id": run.trace_id},
+            data={"model": run.model, "trace_id": run.trace_id},
         )
         seq = 1
         cancelling_sent = False
@@ -206,6 +202,6 @@ class RunService:
                         await self.store.insert_trace(trace)
                 finally:
                     self.active.pop(run.run_id, None)
-                logger.info("run_id=%s trace_id=%s agent=%s status=%s latency_ms=%d",
-                            run.run_id, run.trace_id, run.agent, status, latency)
+                logger.info("run_id=%s trace_id=%s model=%s status=%s latency_ms=%d",
+                            run.run_id, run.trace_id, run.model, status, latency)
         return status

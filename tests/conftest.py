@@ -15,7 +15,7 @@ def gateway():
     from fastapi.testclient import TestClient
 
     from agent_gateway.api.app import Dependencies, create_app
-    from agent_gateway.config.models import AgentConfig, GatewayConfig, ModelRegistration
+    from agent_gateway.config.models import GatewayConfig, ModelRegistration
     from agent_gateway.providers.fake import FakeProvider
     from agent_gateway.store.memory import MemoryStore
 
@@ -33,8 +33,11 @@ def gateway():
             provider="fake", upstream_model="primary", input_usd_per_mtok=4, output_usd_per_mtok=20
         )
         registry = GatewayConfig(
-            models={"m-primary": model, "m-backup": model.model_copy(update={"upstream_model": "backup"})},
-            agents={"assistant": AgentConfig(model="m-primary", fallback_model="m-backup")},
+            models={
+                "m-primary": model.model_copy(update={"fallback_model": "m-backup"}, deep=True),
+                "m-backup": model.model_copy(update={"upstream_model": "backup"}, deep=True),
+                "m-solo": model.model_copy(update={"upstream_model": "solo"}, deep=True),
+            },
         )
         fake = FakeProvider(script)
         values = {
@@ -48,9 +51,10 @@ def gateway():
         }
         deps = Dependencies(**(values | overrides))
         client = TestClient(create_app(deps), headers={"Authorization": "Bearer tok-a"})
+        default_body = {"model": "m-primary", "input": "hello"}
         return SimpleNamespace(
             client=client, fake=fake, deps=deps, clock=clock, sleeps=sleeps,
-            run=lambda **body: client.post("/v1/runs", json={"agent": "assistant", "input": "hello"} | body),
+            run=lambda **body: client.post("/v1/runs", json=default_body | body),
         )
 
     return build

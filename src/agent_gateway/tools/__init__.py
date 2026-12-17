@@ -16,12 +16,12 @@ TOOLS = {
 }
 
 
-def specs(names: list[str]) -> list[ToolSpec]:
-    return [TOOLS[name] for name in names]
+def specs() -> list[ToolSpec]:
+    return list(TOOLS.values())
 
 
-def call(name: str, arguments: dict[str, Any], enabled: list[str]) -> dict[str, Any]:
-    if name not in enabled or name not in TOOLS:
+def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if name not in TOOLS:
         return {"error": "unknown_tool", "name": name}
     if name == "get_weather":
         return {"city": arguments.get("city"), "condition": "晴", "temperature_c": 25}
