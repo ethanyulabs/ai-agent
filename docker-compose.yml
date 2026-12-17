@@ -1,0 +1,28 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: agent_gateway
+      MYSQL_USER: agw
+      MYSQL_PASSWORD: agw
+      MYSQL_ROOT_PASSWORD: agw-root
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  gateway:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: mysql://agw:agw@mysql:3306/agent_gateway
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
