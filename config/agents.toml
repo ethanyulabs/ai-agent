@@ -1,0 +1,40 @@
+[retry]
+max_attempts = 3
+backoff_base_ms = 500
+timeout_seconds = 60
+
+[models."claude-opus-5-5"]
+provider = "anthropic"
+upstream_model = "claude-opus-5-5"
+input_usd_per_mtok = "4.00"
+output_usd_per_mtok = "20.00"
+
+[models."claude-sonnet-5-5"]
+provider = "anthropic"
+upstream_model = "claude-sonnet-5-5"
+input_usd_per_mtok = "2.00"
+output_usd_per_mtok = "10.00"
+
+[models."gpt-6.2-sol"]
+provider = "openai"
+upstream_model = "gpt-6.2-sol"
+input_usd_per_mtok = "2.00"
+output_usd_per_mtok = "10.00"
+
+[models."gpt-6-luna"]
+provider = "openai"
+upstream_model = "gpt-6-luna"
+input_usd_per_mtok = "0.10"
+output_usd_per_mtok = "0.50"
+
+[agents.assistant]
+model = "claude-opus-5-5"
+fallback_model = "gpt-6.2-sol"
+tools = ["get_weather", "search_docs"]
+rate_limit = { requests = 60, window_seconds = 60 }
+
+[agents.gpt]
+model = "gpt-6.2-sol"
+fallback_model = "claude-sonnet-5-5"
+tools = ["get_weather", "search_docs"]
+rate_limit = { requests = 60, window_seconds = 60 }
