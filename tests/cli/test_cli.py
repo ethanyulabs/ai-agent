@@ -17,7 +17,7 @@ def token(monkeypatch):
 def test_r13_s1_run(gateway, capsys):
     g = gateway([ModelResult(text="hello")])
     del g.client.headers["Authorization"]
-    assert cli.main(["run", "--agent", "assistant", "hola"], g.client) == 0
+    assert cli.main(["run", "--model", "m-primary", "hola"], g.client) == 0
     out, err = capsys.readouterr()
     assert out == "hello\n" and "run_" in err and "trace_" in err
     assert g.fake.calls[0].messages[0].text == "hola"
@@ -36,14 +36,24 @@ def test_r13_s2_stream(capsys):
         )
 
     with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
-        assert cli.main(["run", "--agent", "assistant", "--stream", "hello"], client) == 0
+        assert cli.main(["run", "--model", "m-primary", "--stream", "hello"], client) == 0
     out, err = capsys.readouterr()
     assert out == "你好\n" and err == "run_id=run_1 trace_id=trace_1\n"
 
 
-def test_r13_s3_gateway_error(gateway, capsys):
-    assert cli.main(["run", "--agent", "ghost", "hi"], gateway().client) == 1
-    assert capsys.readouterr().err == "agent_not_found: agent not found\n"
+def test_r11_s3_rate_limited(capsys):
+    def respond(request):
+        return httpx.Response(429, json={"code": "rate_limited", "message": "too many requests"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
+        assert cli.main(["run", "--model", "m-primary", "你好"], client) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and err == "rate_limited: too many requests\n"
+
+
+def test_run_reports_unknown_model(gateway, capsys):
+    assert cli.main(["run", "--model", "ghost", "hi"], gateway().client) == 1
+    assert capsys.readouterr().err == "model_not_found: model not found\n"
 
 
 def test_r13_s4_template_and_schema(gateway, capsys, tmp_path):
@@ -52,7 +62,7 @@ def test_r13_s4_template_and_schema(gateway, capsys, tmp_path):
     file.write_text(json.dumps(schema))
     g = gateway([ModelResult(text="{}")])
     g.client.post("/v1/templates/greeting", json={"content": "Hi {{name}}"})
-    argv = ["run", "--agent", "assistant", "--template", "greeting@1", "--var", "name=a=b", "--schema", str(file), "hi"]
+    argv = ["run", "--model", "m-primary", "--template", "greeting@1", "--var", "name=a=b", "--schema", str(file), "hi"]
     assert cli.main(argv, g.client) == 0
     assert capsys.readouterr().out == "{}\n"
     assert g.fake.calls[0].system == "Hi a=b" and g.fake.calls[0].json_schema == schema
@@ -66,7 +76,7 @@ def test_r13_s5_stream_failure(capsys):
         )
 
     with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
-        assert cli.main(["run", "--agent", "assistant", "--stream", "hi"], client) == 1
+        assert cli.main(["run", "--model", "m-primary", "--stream", "hi"], client) == 1
     out, err = capsys.readouterr()
     assert out == "partial" and err == "upstream_error: upstream request failed\n"
 
@@ -115,7 +125,7 @@ def test_r13_s6_cancelled_stream(capsys):
         )
 
     with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
-        assert cli.main(["run", "--agent", "assistant", "--stream", "hi"], client) == 1
+        assert cli.main(["run", "--model", "m-primary", "--stream", "hi"], client) == 1
     out, err = capsys.readouterr()
     assert out == "你\n" and err == "cancelling\nrun_cancelled: run was cancelled\n"
 
@@ -139,7 +149,7 @@ def test_ctrl_c_closes_stream_without_another_request():
         return httpx.Response(200, stream=stream)
 
     with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
-        assert cli.main(["run", "--agent", "assistant", "--stream", "hi"], client) == 130
+        assert cli.main(["run", "--model", "m-primary", "--stream", "hi"], client) == 130
     assert stream.closed and paths == ["/v1/runs"]
 
 
@@ -162,3 +172,44 @@ def test_r18_s2_cancel_finished_run(capsys):
     with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
         assert cli.main(["cancel", "run_1"], client) == 1
     assert capsys.readouterr() == ("", "run_not_cancellable: run already finished\n")
+
+
+def test_model_request_fields(capsys):
+    argv = ["run", "--model", "m-primary"]
+    expected = {"model": "m-primary", "input": "你好", "stream": False}
+
+    def respond(request):
+        assert request.method == "POST" and request.url.path == "/v1/runs"
+        assert request.headers["Authorization"] == "Bearer tok-a"
+        assert json.loads(request.content) == expected
+        return httpx.Response(200, json={"run_id": "run_1", "trace_id": "trace_1", "output": "你好"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
+        assert cli.main([*argv, "你好"], client) == 0
+    out, err = capsys.readouterr()
+    assert out == "你好\n" and err == "run_id=run_1 trace_id=trace_1\n"
+
+
+def test_legacy_option_is_rejected():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"run_id": "run_1", "trace_id": "trace_1", "output": "你好"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
+        assert cli.main(["run", "--agent", "assistant", "你好"], client) == 2
+    assert requests == []
+
+
+def test_r11_s7_fallback_option_is_rejected():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"run_id": "run_1", "trace_id": "trace_1", "output": "你好"})
+
+    with httpx.Client(transport=httpx.MockTransport(respond), base_url="http://test") as client:
+        argv = ["run", "--model", "m-primary", "--fallback-model", "m-backup", "你好"]
+        assert cli.main(argv, client) == 2
+    assert requests == []

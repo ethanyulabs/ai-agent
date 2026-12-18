@@ -13,7 +13,7 @@ def test_r12_s1_success_trace(gateway, input_tokens, output_tokens, cost):
     response = g.client.get(f"/v1/traces/{body['trace_id']}")
     assert response.status_code == 200
     assert response.json() == {
-        "trace_id": body["trace_id"], "run_id": body["run_id"], "agent": "assistant", "model": "m-primary",
+        "trace_id": body["trace_id"], "run_id": body["run_id"], "model": "m-primary",
         "fallback_used": False, "attempts": 1, "rounds": 1, "input_tokens": input_tokens,
         "output_tokens": output_tokens, "cost_usd": cost, "latency_ms": 1200, "status": "succeeded",
     }

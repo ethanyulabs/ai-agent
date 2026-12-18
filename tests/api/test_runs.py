@@ -1,11 +1,11 @@
 import pytest
 
-from agent_gateway.providers.base import ModelResult
+from agent_gateway.providers.base import ModelResult, ProviderError
 
 
 def test_r3_s1_non_stream_success(gateway):
     g = gateway([ModelResult(text="你好")])
-    r = g.run()
+    r = g.run(input="你好")
     assert r.status_code == 200
     body = r.json()
     assert body == {
@@ -14,23 +14,39 @@ def test_r3_s1_non_stream_success(gateway):
     assert body["run_id"].startswith("run_")
     assert body["trace_id"].startswith("trace_")
     assert g.fake.calls[0].model == "primary"
-    assert g.fake.calls[0].messages[0].text == "hello"
+    assert g.fake.calls[0].messages[0].text == "你好"
 
 
-def test_r3_s2_unknown_agent(gateway):
+def test_unknown_model(gateway):
     g = gateway()
-    r = g.run(agent="missing")
+    r = g.client.post("/v1/runs", json={"model": "ghost", "input": "你好"})
     assert r.status_code == 404
-    assert r.json()["code"] == "agent_not_found"
-    assert not g.fake.calls
+    assert r.json() == {"code": "model_not_found", "message": "model not found"}
+    assert not g.fake.calls and not g.deps.store.runs
 
 
-@pytest.mark.parametrize("body", [{"agent": "assistant"}, {"agent": "assistant", "input": ""}])
+def test_missing_model_with_legacy_request(gateway):
+    g = gateway()
+    r = g.client.post("/v1/runs", json={"agent": "assistant", "input": "你好"})
+    assert r.status_code == 422
+    assert r.json() == {"code": "invalid_request", "message": "invalid fields: model"}
+    assert not g.fake.calls and not g.deps.store.runs
+
+
+@pytest.mark.parametrize("requested_fallback", ["m-backup", "ghost", "m-solo"])
+def test_r1_s9_request_fallback_is_ignored(gateway, requested_fallback):
+    unavailable = ProviderError("unavailable", retryable=True, status=503)
+    g = gateway([unavailable] * 6)
+    r = g.run(model="m-solo", fallback_model=requested_fallback, input="你好")
+    assert r.status_code == 502 and r.json()["code"] == "upstream_unavailable"
+    assert [call.model for call in g.fake.calls] == ["solo"] * 3
+
+
+@pytest.mark.parametrize("body", [{"model": "m-primary"}, {"model": "m-primary", "input": ""}])
 def test_r3_s3_invalid_request(gateway, body):
     r = gateway().client.post("/v1/runs", json=body)
     assert r.status_code == 422
-    assert r.json()["code"] == "invalid_request"
-    assert "input" in r.json()["message"]
+    assert r.json() == {"code": "invalid_request", "message": "invalid fields: input"}
 
 
 def test_r3_s4_inline_prompt(gateway):
@@ -45,6 +61,7 @@ def test_r4_s1_read_successful_run(gateway):
     run = g.client.get(f"/v1/runs/{body.get('run_id')}").json()
     assert run.get("status") == "succeeded"
     assert run["trace_id"] == body["trace_id"]
+    assert run["model"] == "m-primary" and "agent" not in run
     assert run["output"] == "ok" and run["error"] is None
     assert run["created_at"] and run["finished_at"]
 

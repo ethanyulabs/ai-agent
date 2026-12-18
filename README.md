@@ -13,7 +13,7 @@ curl -fsS http://127.0.0.1:8000/openapi.json
 uv sync --frozen
 ```
 
-Compose 在本机回环地址提供网关和 MySQL。首次初始化数据库时，MySQL 容器会执行 `migrations/001_init.sql`。在已有数据库中使用网关前需执行该迁移。
+Compose 在本机回环地址提供网关和 MySQL。首次初始化数据库时，MySQL 容器会执行 `migrations/001_init.sql`。使用旧表结构的本地库需先用 `docker compose down -v` 移除数据卷，再重建服务。此操作会删除已有的模版、run 和 trace。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -21,7 +21,7 @@ Compose 在本机回环地址提供网关和 MySQL。首次初始化数据库时
 | `DATABASE_URL` | MySQL 连接地址。Compose 设置容器内地址，本地试用也支持 `memory://` |
 | `ANTHROPIC_API_KEY` | 调用 Anthropic 模型所用的 key |
 | `OPENAI_API_KEY` | 调用 OpenAI 模型所用的 key |
-| `AGENTS_CONFIG` | 清单路径，默认为 `config/agents.toml` |
+| `MODELS_CONFIG` | 清单路径，默认为 `config/models.toml` |
 | `AGW_URL` | CLI 的网关地址，默认为 `http://127.0.0.1:8000` |
 | `AGW_TOKEN` | CLI 使用的调用方 token，设为 `GATEWAY_TOKENS` 中的一项 |
 
@@ -30,7 +30,7 @@ Compose 在本机回环地址提供网关和 MySQL。首次初始化数据库时
 将 `AGW_TOKEN` 配到当前 shell 后执行以下命令。
 
 ```sh
-uv run agw run --agent assistant --stream "介绍一下 Ada Lovelace"
+uv run agw run --model opus --stream "介绍一下 Ada Lovelace"
 uv run agw template create greeting --file greeting.txt
 uv run agw template list greeting
 uv run agw trace TRACE_ID
@@ -43,7 +43,9 @@ uv run agw cancel RUN_ID
 
 SSE 以 `run.start` 开始，每次上游尝试发出 `model.start`、零或多个 `model.delta` 和 `model.end`，模拟工具发出 `tool.start` 和 `tool.end`。收到取消请求后发出 `run.cancelling`。最后一个事件是 `run.complete`、`run.fail` 或 `run.cancel`。
 
-修改 `config/agents.toml` 中的模型注册、token 单价、主备模型、模拟工具和限流配置后重新构建并启动网关。模版、run 和 trace 由 MySQL 持久化。
+调用时用 `model` 或 `--model` 指定模型注册名，默认清单提供 `opus`、`sonnet`、`sol` 和 `luna`。在 `config/models.toml` 的模型注册中用 `fallback_model` 配置兜底。默认 `opus` 兜底到 `sonnet`，`sol` 兜底到 `luna`。每次调用都可使用全部模拟工具。
+
+在 `config/models.toml` 中维护上游模型、token 单价和限流配额，修改后重新构建并启动网关。配额按调用方 token 和请求的主模型计数，缺省为 60 秒 60 次。模版、run 和 trace 由 MySQL 持久化。
 
 ## 测试
 
@@ -55,4 +57,4 @@ TEST_DATABASE_URL=mysql://agw:agw@127.0.0.1:3306/agent_gateway_test uv run pytes
 docker compose down
 ```
 
-MySQL 测试使用独立的 `agent_gateway_test` 库，并在每个测试前清空其中的三张表。默认测试套件模拟两家上游，无需配置上游 key。
+MySQL 测试使用独立的 `agent_gateway_test` 库，并在每个测试前重建其中的三张表。默认测试套件模拟两家上游，无需配置上游 key。

@@ -93,12 +93,12 @@ def create_app(deps: Dependencies, *, lifespan: Lifespan | None = None) -> FastA
         responses={200: {"content": {"text/event-stream": {}}}, 409: {"model": ErrorBody}},
     )
     async def create_run(body: RunRequest, request: Request, response: Response) -> RunResponse | EventStreamResponse:
-        agent = deps.registry.agents.get(body.agent)
-        if agent is None:
-            raise GatewayError(404, "agent_not_found", "agent not found")
+        model = deps.registry.models.get(body.model)
+        if model is None:
+            raise GatewayError(404, "model_not_found", "model not found")
         caller = request.state.caller
-        key = (caller, body.agent)
-        window = await limiter.accept(key, agent.rate_limit)
+        key = (caller, body.model)
+        window = await limiter.accept(key, model.rate_limit)
         try:
             if body.stream:
                 run_id, trace_id, events = await service.stream_run(caller, body)

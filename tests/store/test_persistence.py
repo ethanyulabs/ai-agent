@@ -24,7 +24,7 @@ async def test_r16_s1_survives_a_new_application(mysql_url, gateway):
             run = await client.post(
                 "/v1/runs",
                 json={
-                    "agent": "assistant",
+                    "model": "m-primary",
                     "input": "hello",
                     "template": {"name": "greeting", "variables": {"name": "Ada"}},
                 },
@@ -82,7 +82,7 @@ async def test_r16_s2_cancelled_run_and_trace_survive_restart(mysql_url, gateway
             execution = {}
 
             async def run():
-                execution["response"] = await client.post("/v1/runs", json={"agent": "assistant", "input": "hello"})
+                execution["response"] = await client.post("/v1/runs", json={"model": "m-primary", "input": "hello"})
 
             with fail_after(5):
                 async with create_task_group() as group:

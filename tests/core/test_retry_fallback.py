@@ -1,6 +1,5 @@
 import pytest
 
-from agent_gateway.config.models import AgentConfig
 from agent_gateway.providers.base import ModelResult, ProviderError
 
 
@@ -28,28 +27,38 @@ def test_r5_s2_nonretryable_does_not_fallback(gateway):
     assert "private" not in r.text and len(g.fake.calls) == 1 and not g.sleeps
 
 
-def test_r6_s1_fallback_success(gateway):
+@pytest.mark.parametrize(("model", "fallback_model", "upstream", "backup"), [
+    ("m-primary", "m-backup", "primary", "backup"),
+    ("m-backup", "m-primary", "backup", "primary"),
+])
+def test_r6_s1_fallback_success(gateway, model, fallback_model, upstream, backup):
     g = gateway([unavailable()] * 3 + [ModelResult(text="backup")])
-    r = g.run()
+    registration = g.deps.registry.models[model]
+    g.deps.registry.models[model] = registration.model_copy(update={"fallback_model": fallback_model})
+    r = g.run(model=model)
     assert r.status_code == 200 and r.json()["output"] == "backup"
     trace = get_trace(g, r)
-    assert (trace["attempts"], trace["model"], trace["fallback_used"]) == (4, "m-backup", True)
+    assert (trace["attempts"], trace["model"], trace["fallback_used"]) == (4, fallback_model, True)
     assert g.sleeps == [0.5, 1.0]
-    assert [c.model for c in g.fake.calls] == ["primary"] * 3 + ["backup"]
+    assert [c.model for c in g.fake.calls] == [upstream] * 3 + [backup]
+    record = g.client.get(f"/v1/runs/{r.headers['X-Run-Id']}").json()
+    assert record["model"] == model
 
 
 def test_r6_s2_fallback_exhausted(gateway):
     g = gateway([unavailable()] * 6)
+    registration = g.deps.registry.models["m-backup"]
+    g.deps.registry.models["m-backup"] = registration.model_copy(update={"fallback_model": "m-solo"})
     r = g.run()
     assert r.status_code == 502 and r.json()["code"] == "upstream_unavailable"
     assert r.headers["X-Run-Id"].startswith("run_")
-    assert len(g.fake.calls) == 6 and g.sleeps == [0.5, 1.0, 0.5, 1.0]
+    assert [call.model for call in g.fake.calls] == ["primary"] * 3 + ["backup"] * 3
+    assert g.sleeps == [0.5, 1.0, 0.5, 1.0]
 
 
 def test_r6_s3_no_fallback(gateway):
     g = gateway([unavailable()] * 3)
-    g.deps.registry.agents["solo"] = AgentConfig(model="m-primary")
-    r = g.run(agent="solo")
+    r = g.client.post("/v1/runs", json={"model": "m-solo", "input": "hello"})
     assert r.status_code == 502 and r.json()["code"] == "upstream_unavailable"
     assert len(g.fake.calls) == 3
 
@@ -93,5 +102,5 @@ async def test_r5_s1_attempt_deadline_retries_a_stalled_provider(gateway):
     d = g.deps
     service = RunService(d.registry, d.providers, d.store, d.clock, d.sleep, d.new_id)
     with fail_after(0.5):
-        result = await service.create_run("caller", RunRequest(agent="assistant", input="hi"))
+        result = await service.create_run("caller", RunRequest(model="m-primary", input="hi"))
     assert result.output == "ok" and provider.count == 2

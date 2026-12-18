@@ -37,7 +37,7 @@ def configure_logging() -> None:
 def production_app():
     configure_logging()
     settings = load_settings()
-    registry = load_registry(settings.agents_config)
+    registry = load_registry(settings.models_config)
     store = MemoryStore() if settings.database_url == "memory://" else MySQLStore(settings.database_url)
     providers: dict = {}
     deps = Dependencies(settings.gateway, registry, providers, store, SystemClock(), sleep, new_id)

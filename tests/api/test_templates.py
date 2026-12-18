@@ -51,7 +51,7 @@ def test_r11_s2_latest_template_version(gateway):
 
 def test_r11_s3_reports_all_missing_variables(gateway):
     g = gateway([ModelResult(text="ok")])
-    g.deps.registry.agents["assistant"].rate_limit.requests = 1
+    g.deps.registry.models["m-primary"].rate_limit.requests = 1
     create(g, "{{z}} {{a}} {{z}}")
     r = g.run(template={"name": "greeting"})
     assert r.status_code == 422 and r.json()["code"] == "template_variable_missing"

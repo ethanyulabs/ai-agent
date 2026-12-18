@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS prompt_template (
 CREATE TABLE IF NOT EXISTS run (
   run_id            VARCHAR(64)  NOT NULL,
   trace_id          VARCHAR(64)  NOT NULL,
-  agent             VARCHAR(128) NOT NULL,
+  model             VARCHAR(128) NOT NULL,
   status            VARCHAR(16)  NOT NULL,
   output            MEDIUMTEXT   NULL,
   error_code        VARCHAR(64)  NULL,
@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS run (
 CREATE TABLE IF NOT EXISTS trace (
   trace_id       VARCHAR(64)    NOT NULL,
   run_id         VARCHAR(64)    NOT NULL,
-  agent          VARCHAR(128)   NOT NULL,
   model          VARCHAR(128)   NOT NULL,
   fallback_used  TINYINT(1)     NOT NULL,
   attempts       INT            NOT NULL,

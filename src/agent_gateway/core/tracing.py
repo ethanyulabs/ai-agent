@@ -30,7 +30,6 @@ class TraceRecorder:
         return Trace(
             trace_id=run.trace_id,
             run_id=run.run_id,
-            agent=run.agent,
             model=self.last_called_model or self.model,
             status=status,
             fallback_used=self.fallback_used,

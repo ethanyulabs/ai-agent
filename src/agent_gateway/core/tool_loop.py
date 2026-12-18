@@ -8,7 +8,7 @@ from anyio import CancelScope
 
 from agent_gateway import tools
 from agent_gateway.api.schemas import RunRequest
-from agent_gateway.config.models import AgentConfig, GatewayConfig
+from agent_gateway.config.models import GatewayConfig
 from agent_gateway.core.errors import GatewayError
 from agent_gateway.core.tracing import TraceRecorder
 from agent_gateway.providers.base import Message, ModelCall, ModelResult, Provider, ProviderError, TextDelta
@@ -65,7 +65,7 @@ class LoopEvent:
     data: dict[str, Any]
 
 
-class AgentLoop:
+class ToolLoop:
     def __init__(
         self,
         config: GatewayConfig,
@@ -79,10 +79,9 @@ class AgentLoop:
     async def run(
         self, request: RunRequest, recorder: TraceRecorder, signal: Event,
     ) -> AsyncIterator[LoopEvent | ModelResult]:
-        agent = self.config.agents[request.agent]
         messages = [Message(role="user", text=request.input)]
         for round_number in range(1, self.config.max_rounds + 1):
-            async with aclosing(self._call_model(agent, request, messages, recorder, round_number, signal)) as stream:
+            async with aclosing(self._call_model(request, messages, recorder, round_number, signal)) as stream:
                 async for item in stream:
                     if isinstance(item, LoopEvent):
                         yield item
@@ -101,7 +100,7 @@ class AgentLoop:
             for call in result.tool_calls:
                 check_cancel(signal)
                 # 同步的模拟工具一次完成，随后成对发布事件。
-                data = tools.call(call.name, call.arguments, agent.tools)
+                data = tools.call(call.name, call.arguments)
                 messages.append(Message(role="tool", tool_call_id=call.id, tool_result=data))
                 yield LoopEvent("tool.start", {"name": call.name, "arguments": call.arguments})
                 yield LoopEvent("tool.end", {"name": call.name, "result": data})
@@ -109,21 +108,21 @@ class AgentLoop:
 
     async def _call_model(
         self,
-        agent: AgentConfig,
         request: RunRequest,
         messages: list[Message],
         recorder: TraceRecorder,
         round_number: int,
         signal: Event,
     ) -> AsyncIterator[LoopEvent | ModelResult]:
+        fallback = self.config.models[request.model].fallback_model
         while True:
-            attempt_stream = self._attempt_model(agent, request, messages, recorder, round_number, signal)
+            attempt_stream = self._attempt_model(request, messages, recorder, round_number, signal)
             async with aclosing(attempt_stream) as stream:
                 async for item in stream:
                     yield item
                     if isinstance(item, ModelResult):
                         return
-            if agent.fallback_model is None or recorder.fallback_used:
+            if fallback is None or recorder.fallback_used:
                 if recorder.provider_missing:
                     raise GatewayError(502, "provider_not_configured", "upstream provider is not configured")
                 raise GatewayError(
@@ -131,12 +130,11 @@ class AgentLoop:
                     "upstream_unavailable",
                     f"upstream unavailable after {recorder.attempts} attempts",
                 )
-            recorder.model = agent.fallback_model
+            recorder.model = fallback
             recorder.fallback_used = True
 
     async def _attempt_model(
         self,
-        agent: AgentConfig,
         request: RunRequest,
         messages: list[Message],
         recorder: TraceRecorder,
@@ -149,7 +147,7 @@ class AgentLoop:
             model=model.upstream_model,
             system=request.prompt,
             messages=messages,
-            tools=tools.specs(agent.tools),
+            tools=tools.specs(),
             json_schema=request.output_schema,
             max_output_tokens=model.max_output_tokens,
             timeout_seconds=retry.timeout_seconds,
