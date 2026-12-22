@@ -47,3 +47,13 @@ def test_different_models_count_separately(limited):
     response = limited.client.post("/v1/runs", json={"model": "m-backup", "input": "你好"})
     assert response.status_code == 200
     assert limited.fake.calls[-1].model == "backup"
+
+
+def test_omitted_model_shares_default_model_quota(limited):
+    assert limited.run().status_code == 200
+    assert limited.client.post("/v1/runs", json={"input": "你好"}).status_code == 200
+    r = limited.client.post("/v1/runs", json={"input": "你好"})
+    assert r.status_code == 429
+    assert r.json()["code"] == "rate_limited"
+    assert r.headers["Retry-After"] == "60"
+    assert len(limited.fake.calls) == len(limited.deps.store.runs) == 2

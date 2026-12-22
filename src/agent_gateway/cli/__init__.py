@@ -10,7 +10,7 @@ def _parser():
     parser = argparse.ArgumentParser(prog="agw")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="调用模型")
-    run.add_argument("--model", required=True)
+    run.add_argument("--model")
     system = run.add_mutually_exclusive_group()
     system.add_argument("--prompt")
     system.add_argument("--template")
@@ -35,7 +35,9 @@ def _read_file(path):
 
 
 def _run_body(args):
-    body = {"model": args.model, "input": args.message, "stream": args.stream}
+    body = {"input": args.message, "stream": args.stream}
+    if args.model is not None:
+        body["model"] = args.model
     if args.prompt is not None:
         body["prompt"] = args.prompt
     if args.template is not None:

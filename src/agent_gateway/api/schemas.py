@@ -33,7 +33,7 @@ class TemplateRef(BaseModel):
     variables: dict[str, str] = {}
 
 class RunRequest(BaseModel):
-    model: str = Field(min_length=1)
+    model: str | None = Field(default=None, min_length=1)
     input: str = Field(min_length=1)                 # 用户消息
     prompt: str | None = None                        # 系统提示；与 template 互斥
     template: TemplateRef | None = None

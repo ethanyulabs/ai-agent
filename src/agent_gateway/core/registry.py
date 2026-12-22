@@ -19,6 +19,8 @@ def load_registry(path: str | Path) -> GatewayConfig:
         raise ConfigError(f"invalid model registry fields: {fields}") from None
     except (OSError, ValueError) as error:
         raise ConfigError("invalid model registry") from error
+    if registry.default_model not in registry.models:
+        raise ConfigError(f"default_model must name a registered model: {registry.default_model!r}")
     for name, registration in registry.models.items():
         fallback = registration.fallback_model
         if fallback is None:

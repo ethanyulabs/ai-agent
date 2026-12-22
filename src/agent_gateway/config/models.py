@@ -30,4 +30,5 @@ class GatewayConfig(BaseModel):
 
     retry: RetryConfig = RetryConfig()
     max_rounds: Literal[3] = 3                        # 循环上限，本需求固定为 3
+    default_model: str
     models: dict[str, ModelRegistration]
