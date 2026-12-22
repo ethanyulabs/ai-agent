@@ -25,12 +25,26 @@ def test_unknown_model(gateway):
     assert not g.fake.calls and not g.deps.store.runs
 
 
-def test_missing_model_with_legacy_request(gateway):
-    g = gateway()
-    r = g.client.post("/v1/runs", json={"agent": "assistant", "input": "你好"})
+@pytest.mark.parametrize(
+    "fields", [{"agent": "assistant"}, {}, {"model": None}], ids=["legacy-field", "omitted", "null"],
+)
+def test_default_model_request(gateway, fields):
+    g = gateway([ModelResult(text="你好")])
+    r = g.client.post("/v1/runs", json={"input": "你好"} | fields)
+    assert r.status_code == 200
+    assert g.fake.calls[0].model == "primary"
+    record = g.client.get(f"/v1/runs/{r.headers['X-Run-Id']}")
+    assert record.json()["model"] == "m-primary"
+
+
+def test_empty_model_is_invalid(gateway):
+    g = gateway([ModelResult(text="ok")])
+    g.deps.registry.models["m-primary"].rate_limit.requests = 1
+    r = g.run(model="")
     assert r.status_code == 422
     assert r.json() == {"code": "invalid_request", "message": "invalid fields: model"}
     assert not g.fake.calls and not g.deps.store.runs
+    assert g.run().status_code == 200
 
 
 @pytest.mark.parametrize("requested_fallback", ["m-backup", "ghost", "m-solo"])

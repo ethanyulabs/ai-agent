@@ -1,3 +1,5 @@
+default_model = "opus"
+
 [retry]
 max_attempts = 3
 backoff_base_ms = 500

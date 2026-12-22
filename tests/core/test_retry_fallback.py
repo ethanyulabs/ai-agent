@@ -45,6 +45,17 @@ def test_r6_s1_fallback_success(gateway, model, fallback_model, upstream, backup
     assert record["model"] == model
 
 
+def test_omitted_model_uses_default_fallback(gateway):
+    g = gateway([unavailable()] * 3 + [ModelResult(text="backup")])
+    r = g.client.post("/v1/runs", json={"input": "你好"})
+    assert r.status_code == 200 and r.json()["output"] == "backup"
+    assert [call.model for call in g.fake.calls] == ["primary"] * 3 + ["backup"]
+    trace = get_trace(g, r)
+    assert (trace["attempts"], trace["model"], trace["fallback_used"]) == (4, "m-backup", True)
+    record = g.client.get(f"/v1/runs/{r.headers['X-Run-Id']}")
+    assert record.json()["model"] == "m-primary"
+
+
 def test_r6_s2_fallback_exhausted(gateway):
     g = gateway([unavailable()] * 6)
     registration = g.deps.registry.models["m-backup"]

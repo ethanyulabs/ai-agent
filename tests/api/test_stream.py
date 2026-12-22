@@ -39,6 +39,18 @@ def test_r9_s1_stream_success(gateway):
     assert g.client.get(f"/v1/traces/{r.headers['X-Trace-Id']}").json()["status"] == "succeeded"
 
 
+def test_stream_uses_default_model(gateway):
+    g = gateway([[TextDelta(text="你好"), ModelResult(text="你好")]])
+    r = g.client.post("/v1/runs", json={"input": "你好", "stream": True})
+    frames = events(r)
+    assert frames[0]["event"] == "run.start"
+    assert frames[0]["data"]["model"] == "m-primary"
+    assert frames[-1]["event"] == "run.complete"
+    assert g.fake.calls[0].model == "primary"
+    record = g.client.get(f"/v1/runs/{r.headers['X-Run-Id']}")
+    assert record.json()["model"] == "m-primary"
+
+
 def test_r9_s2_partial_output_prevents_retry(gateway):
     error = ProviderError("unavailable", retryable=True, status=503)
     g = gateway([[TextDelta(text="partial"), error]])

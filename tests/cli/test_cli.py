@@ -174,9 +174,13 @@ def test_r18_s2_cancel_finished_run(capsys):
     assert capsys.readouterr() == ("", "run_not_cancellable: run already finished\n")
 
 
-def test_model_request_fields(capsys):
-    argv = ["run", "--model", "m-primary"]
-    expected = {"model": "m-primary", "input": "你好", "stream": False}
+@pytest.mark.parametrize(
+    ("model_args", "fields"), [(["--model", "m-primary"], {"model": "m-primary"}), ([], {})],
+    ids=["explicit", "omitted"],
+)
+def test_model_request_fields(capsys, model_args, fields):
+    argv = ["run", *model_args]
+    expected = {"input": "你好", "stream": False} | fields
 
     def respond(request):
         assert request.method == "POST" and request.url.path == "/v1/runs"

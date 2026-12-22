@@ -33,6 +33,7 @@ def gateway():
             provider="fake", upstream_model="primary", input_usd_per_mtok=4, output_usd_per_mtok=20
         )
         registry = GatewayConfig(
+            default_model="m-primary",
             models={
                 "m-primary": model.model_copy(update={"fallback_model": "m-backup"}, deep=True),
                 "m-backup": model.model_copy(update={"upstream_model": "backup"}, deep=True),
